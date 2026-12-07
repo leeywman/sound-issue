@@ -1,26 +1,43 @@
 import streamlit as st
-import numpy as np
-import math
+import streamlit.components.v1 as components
 
 # ==========================================
 # 1. 페이지 기본 설정 및 헤더
 # ==========================================
 st.set_page_config(
-    page_title="EarFit",
+    page_title="청각 피로도 진단 프로그램",
     page_icon="🎧",
     layout="centered"
 )
 
-# 메인 타이틀
-st.title("EarFit")
+# 메인 타이틀 (변경된 부분)
+st.title("🎧 청각 피로도 진단 프로그램")
 st.write("---")
 
 # ==========================================
-# 2. 1kHz 기준음 생성 함수 (Web Audio API)
+# 2. 1kHz 기준음 캘리브레이션 (Web Audio API)
 # ==========================================
 def play_1khz_tone_html():
-    """브라우저 Web Audio API를 사용하여 1kHz 정현파(Sine Wave) 기준음을 1.5초간 재생"""
     html_code = """
+    <div style="display: flex; align-items: center; gap: 12px; margin: 5px 0;">
+        <button onclick="playTone()" style="
+            background-color: #2E86C1;
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            transition: background-color 0.2s;
+        " onmouseover="this.style.backgroundColor='#1B4F72'" onmouseout="this.style.backgroundColor='#2E86C1'">
+            🔊 1kHz 기준 소리 재생 (1.5초)
+        </button>
+        <span style="font-size: 13px; color: #555;">
+            평소 음악 듣는 볼륨으로 맞춘 뒤 눌러 체감 크기를 확인하세요.
+        </span>
+    </div>
     <script>
     function playTone() {
         const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -33,7 +50,7 @@ def play_1khz_tone_html():
         const gain = ctx.createGain();
 
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(1000, ctx.currentTime);
+        osc.frequency.setValueAtTime(1000, ctx.currentTime); // 1000Hz (1kHz)
 
         gain.gain.setValueAtTime(0.01, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.3, ctx.currentTime + 0.1);
@@ -46,57 +63,37 @@ def play_1khz_tone_html():
         osc.stop(ctx.currentTime + 1.5);
     }
     </script>
-    <button onclick="playTone()" style="
-        background-color: #4CAF50;
-        color: white;
-        padding: 12px 24px;
-        font-size: 16px;
-        font-weight: bold;
-        border: none;
-        border-radius: 8px;
-        cursor: pointer;
-        transition: 0.3s;
-    ">
-        🔊 1kHz 기준 소리 재생 (1.5초)
-    </button>
     """
-    st.components.v1.html(html_code, height=70)
+    components.html(html_code, height=65)
 
-# ==========================================
-# 3. 1kHz 기준음 테스트 가이드 영역
-# ==========================================
-st.subheader("1kHz 기준음 캘리브레이션")
-st.info("아래 버튼을 눌러 소리를 들으시면서, 평소 음악을 들을 때의 크기와 비슷해지도록 스마트폰 볼륨을 조절해 보세요.")
-
+st.subheader("1. 기준음 확인")
 play_1khz_tone_html()
-st.write("---")
+st.write("")
 
 # ==========================================
-# 4. 기본 정보 입력 섹션
+# 3. 기본 정보 입력
 # ==========================================
-st.subheader("기본 정보 입력")
+st.subheader("2. 기본 정보 입력")
 
-# (1) 연령대 선택
-age_group = st.selectbox(
-    "연령대를 선택하세요",
-    ["10대 이하", "20대 ~ 30대", "40대 이상"]
-)
+col1, col2 = st.columns(2)
+with col1:
+    age_group = st.selectbox(
+        "연령대를 선택하세요",
+        ["10대 이하", "20대 ~ 30대", "40대 이상"]
+    )
+with col2:
+    device_os = st.selectbox(
+        "스마트폰 종류를 선택하세요",
+        ["아이폰 (iOS)", "갤럭시 (Android)"]
+    )
 
-# (2) 스마트폰 종류 선택
-device_os = st.radio(
-    "사용 중인 스마트폰 종류",
-    ["아이폰 (iOS)", "삼성 갤럭시 (Android)"],
-    horizontal=True
-)
-
-# (3) 청취 방식 선택
 listening_method = st.radio(
     "청취 방식을 선택하세요",
     ["이어폰 / 헤드폰", "외부 스피커"],
     horizontal=True
 )
 
-# (4) 이어폰/헤드폰 선택 시 추가 질문
+# 조건부 UI: 이어폰/헤드폰 선택 시에만 청취 형태 표시
 is_continuous = "쉬지 않고 연속으로 청취"
 if listening_method == "이어폰 / 헤드폰":
     is_continuous = st.radio(
@@ -105,7 +102,7 @@ if listening_method == "이어폰 / 헤드폰":
         horizontal=True
     )
 
-# (5) 기기별 독립 dB 음량 선택지 설정
+# 기기별 볼륨 선택지 독립 매핑
 if device_os == "아이폰 (iOS)":
     volume_options = {
         "볼륨 25% 이하 (약 52 dB)": 52,
@@ -121,71 +118,76 @@ else:
         "볼륨 90% 이상 (약 96 dB)": 96
     }
 
-selected_vol_label = st.selectbox("평소 청취 음량을 선택하세요", list(volume_options.keys()))
-base_db = volume_options[selected_vol_label]
+col3, col4 = st.columns(2)
+with col3:
+    selected_vol_label = st.selectbox(
+        "평소 청취 음량을 선택하세요",
+        list(volume_options.keys())
+    )
+    base_db = volume_options[selected_vol_label]
 
-# (6) 청취 시간 입력
-listen_duration = st.number_input(
-    "총 청취 시간 (분 단위)",
-    min_value=10,
-    max_value=480,
-    value=60,
-    step=10
-)
+with col4:
+    listen_duration = st.number_input(
+        "1회 총 청취 시간 (분)",
+        min_value=10,
+        max_value=480,
+        value=60,
+        step=10
+    )
 
 st.write("---")
 
 # ==========================================
-# 5. 이비인후과 알고리즘 및 피로도 계산 (보정완료)
+# 4. 청각 피로도 계산 및 결과 출력
 # ==========================================
+if st.button("청각 피로도 진단하기", type="primary", use_container_width=True):
+    # 연령 가중치
+    if "10대" in age_group:
+        age_factor = 1.10
+    elif "20대" in age_group:
+        age_factor = 1.00
+    else:
+        age_factor = 0.90
 
-# 연령대별 가중치 적용
-if "10대" in age_group:
-    age_factor = 1.10
-elif "20대" in age_group:
-    age_factor = 1.00
-else:
-    age_factor = 0.90
+    # 실질 음압 보정 (이어폰 착용 시 외이도 밀폐 +3dB)
+    effective_db = base_db
+    if listening_method == "이어폰 / 헤드폰":
+        effective_db += 3
 
-# 청취 방식별 실질 음압(dB) 보정
-effective_db = base_db
-if listening_method == "이어폰 / 헤드폰":
-    effective_db += 3  # 귀 밀착 시 외이도 음압 3dB 상승
+    # 청취 형태 가중치
+    if listening_method == "이어폰 / 헤드폰" and "중간에 쉬면서" in is_continuous:
+        rest_factor = 0.75
+    elif listening_method == "이어폰 / 헤드폰":
+        rest_factor = 1.15
+    else:
+        rest_factor = 1.00
 
-# 중간 휴식 여부 가중치
-if listening_method == "이어폰 / 헤드폰" and "중간에 쉬면서" in is_continuous:
-    rest_factor = 0.75  # 간헐적 청취 피로도 감쇄
-else:
-    rest_factor = 1.15  # 연속 청취 가중
+    # 4단계 음량 대역별 구간선형 보정식 (스파이크 및 수치 역전 방지)
+    time_ratio = listen_duration / 60.0
 
-# 음량대역별 피로도 지수 산출 (75% 구간 스파이크 방지 보정식)
-time_ratio = listen_duration / 60.0
+    if effective_db < 60:
+        base_fatigue = (effective_db / 60) * 15
+    elif effective_db < 75:
+        base_fatigue = 15 + ((effective_db - 60) / 15) * 20
+    elif effective_db < 88:
+        base_fatigue = 35 + ((effective_db - 75) / 13) * 35
+    else:
+        base_fatigue = 70 + ((effective_db - 88) / 12) * 30
 
-if effective_db < 60:
-    base_fatigue = (effective_db / 60) * 15
-elif effective_db < 75:
-    base_fatigue = 15 + ((effective_db - 60) / 15) * 20
-elif effective_db < 88:
-    base_fatigue = 35 + ((effective_db - 75) / 13) * 35
-else:
-    base_fatigue = 70 + ((effective_db - 88) / 12) * 30
+    raw_fatigue = base_fatigue * (time_ratio ** 0.8) * age_factor * rest_factor
+    fatigue_score = min(max(int(round(raw_fatigue)), 0), 100)
 
-raw_fatigue = base_fatigue * (time_ratio ** 0.8) * age_factor * rest_factor
-fatigue_score = min(max(int(round(raw_fatigue)), 0), 100)
+    # 결과 출력 섹션
+    st.subheader("3. 진단 결과")
+    st.metric(label="현재 청각 피로도 지수", value=f"{fatigue_score} / 100 점")
+    st.progress(fatigue_score / 100)
 
-# ==========================================
-# 6. 결과 분석 및 추천 휴식 시간 출력
-# ==========================================
-st.subheader("청각 피로도 진단 결과")
-
-st.progress(fatigue_score / 100)
-
-if fatigue_score < 30:
-    st.success(f"**안전 단계 (피로도 점수: {fatigue_score}/100)**\n\n귀의 유세포에 무리가 없는 안전한 청취 습관입니다.")
-    st.info("💡 **권장 휴식:** 지금 상태를 유지하시고, 2시간 청취 후 5분 정도 가볍게 쉬어주세요.")
-elif fatigue_score < 70:
-    st.warning(f"**주의 단계 (피로도 점수: {fatigue_score}/100)**\n\n내이 유세포에 일시적인 자극이 누적되고 있습니다. 일시적 청력 손실(TTS) 예방이 필요합니다.")
-    st.info("💡 **권장 휴식:** 음악 청취를 마치고 **최소 15분 이상** 소음이 없는 조용한 환경에서 휴식을 취하세요.")
-else:
-    st.error(f"**위험 단계 (피로도 점수: {fatigue_score}/100)**\n\n청각 유세포 피로도가 매우 높습니다! 이 상태가 지속되면 영구적 청력 손실(PTS) 위험으로 이어질 수 있습니다.")
-    st.info("💡 **권장 휴식:** 즉시 청취를 중단하고 **최소 45분 ~ 1시간 이상** 귀에 완전한 휴식을 주어야 합니다.")
+    if fatigue_score < 30:
+        st.success("✅ **안전 단계**: 현재 내이 유세포에 큰 무리가 없는 양호한 상태입니다.")
+        st.info("💡 **권장 휴식 가이드**: 지금처럼 적정 음량을 유지하시고, 2시간 청취 후 약 5분 정도 귀를 쉬게 해주세요.")
+    elif fatigue_score < 70:
+        st.warning("⚠️ **주의 단계**: 일시적 청력 손실(TTS) 유발 자극이 누적되고 있습니다.")
+        st.info("💡 **권장 휴식 가이드**: 이어폰을 빼고 조용한 환경에서 **최소 15분~30분 이상** 휴식을 취하세요.")
+    else:
+        st.error("🚨 **위험 단계**: 영구적 청력 손실(PTS) 위험에 노출된 높은 피로 상태입니다.")
+        st.info("💡 **권장 휴식 가이드**: 즉시 음향 기기 사용을 중단하고, 조용한 곳에서 **최소 45분~1시간 이상** 충분히 귀를 회복시켜 주세요.")
